@@ -16,13 +16,31 @@ namespace MyTools.Math
     [Serializable]
     public struct BigNumWPrec : IEquatable<BigNumWPrec>, IComparable<BigNumWPrec>, ISerializationCallbackReceiver
     {
-        private const int DEFAULT_PRECISION = 90;   // Default precision for mantissa (can be adjusted)
+        private const uint DEFAULT_PRECISION = 90;   // Default precision for mantissa (can be adjusted)
+
+        /// <summary>Precision used when none is given (and for default / precision 0 values).</summary>
+        public const uint DefaultPrecision = DEFAULT_PRECISION;
+
+        /// <summary>0 with the default precision.</summary>
+        public static readonly BigNumWPrec Zero = new BigNumWPrec(BigInteger.Zero, 0, DEFAULT_PRECISION);
+
+        /// <summary>1 with the default precision.</summary>
+        public static readonly BigNumWPrec One = new BigNumWPrec(BigInteger.One, 0, DEFAULT_PRECISION);
 
         private BigInteger _mantissa;  // The significant digits (limited by precision)
         private int _exponent;         // Power of 10 (can be negative for decimals)
         [SerializeField] private string _valueStr;
 
-        public uint precision;        // Maximum number of digits in mantissa
+        public uint precision;        // Maximum number of digits in mantissa (0 = default)
+
+        /// <summary>precision, or the default for a default / precision 0 value.</summary>
+        private uint EffectivePrecision => precision == 0 ? DEFAULT_PRECISION : precision;
+
+        /// <summary>True if this is zero.</summary>
+        public bool IsZero => _mantissa.IsZero;
+
+        /// <summary>-1, 0 or 1.</summary>
+        public int Sign => _mantissa.Sign;
 
         public void OnBeforeSerialize() => _valueStr = ToString();
 
@@ -46,7 +64,7 @@ namespace MyTools.Math
         public BigNumWPrec(BigInteger value, uint precision = DEFAULT_PRECISION)
         {
             if (precision == 0)
-                throw new ArgumentException("Precision must be positive", nameof(precision));
+                precision = DEFAULT_PRECISION;   // default(BigNumWPrec) and old data have 0
 
             this.precision = precision;
             this._exponent = 0;
@@ -59,7 +77,7 @@ namespace MyTools.Math
         public BigNumWPrec(int value, uint precision = DEFAULT_PRECISION)
         {
             if (precision == 0)
-                throw new ArgumentException("Precision must be positive", nameof(precision));
+                precision = DEFAULT_PRECISION;   // default(BigNumWPrec) and old data have 0
 
             this.precision = precision;
             this._exponent = 0;
@@ -72,7 +90,7 @@ namespace MyTools.Math
         public BigNumWPrec(long value, uint precision = DEFAULT_PRECISION)
         {
             if (precision == 0)
-                throw new ArgumentException("Precision must be positive", nameof(precision));
+                precision = DEFAULT_PRECISION;   // default(BigNumWPrec) and old data have 0
 
             this.precision = precision;
             this._exponent = 0;
@@ -88,7 +106,7 @@ namespace MyTools.Math
         public BigNumWPrec(double value, uint precision = DEFAULT_PRECISION)
         {
             if (precision == 0)
-                throw new ArgumentException("Precision must be positive", nameof(precision));
+                precision = DEFAULT_PRECISION;   // default(BigNumWPrec) and old data have 0
 
             this.precision = precision;
             this._valueStr = null;
@@ -147,7 +165,7 @@ namespace MyTools.Math
         public BigNumWPrec(BigInteger mantissa, int exponent, uint precision)
         {
             if (precision == 0)
-                throw new ArgumentException("Precision must be positive", nameof(precision));
+                precision = DEFAULT_PRECISION;   // default(BigNumWPrec) and old data have 0
 
             this._mantissa = mantissa;
             this._exponent = exponent;
@@ -181,9 +199,10 @@ namespace MyTools.Math
             int digitCount = absValue.ToString().Length;
             
             // If mantissa exceeds precision, truncate and adjust exponent
-            if (digitCount > (int)precision)
+            int maxDigits = (int)EffectivePrecision;
+            if (digitCount > maxDigits)
             {
-                int excess = digitCount - (int)precision;
+                int excess = digitCount - maxDigits;
                 BigInteger divisor = BigInteger.Pow(10, excess);
                 _mantissa /= divisor;
                 _exponent += excess;
@@ -193,7 +212,7 @@ namespace MyTools.Math
         // Arithmetic operators
         public static BigNumWPrec operator +(BigNumWPrec a, BigNumWPrec b)
         {
-            uint maxPrecision = System.Math.Max(a.precision, b.precision);
+            uint maxPrecision = System.Math.Max(a.EffectivePrecision, b.EffectivePrecision);
             
             // Align exponents
             if (a._exponent == b._exponent)
@@ -216,7 +235,7 @@ namespace MyTools.Math
 
         public static BigNumWPrec operator -(BigNumWPrec a, BigNumWPrec b)
         {
-            uint maxPrecision = System.Math.Max(a.precision, b.precision);
+            uint maxPrecision = System.Math.Max(a.EffectivePrecision, b.EffectivePrecision);
             
             // Align exponents
             BigInteger result;
@@ -247,7 +266,7 @@ namespace MyTools.Math
 
         public static BigNumWPrec operator *(BigNumWPrec a, BigNumWPrec b)
         {
-            uint maxPrecision = System.Math.Max(a.precision, b.precision);
+            uint maxPrecision = System.Math.Max(a.EffectivePrecision, b.EffectivePrecision);
             BigInteger resultMantissa = a._mantissa * b._mantissa;
             int resultExponent = a._exponent + b._exponent;
             
@@ -259,7 +278,7 @@ namespace MyTools.Math
             if (b._mantissa == 0)
                 throw new DivideByZeroException();
             
-            uint maxPrecision = System.Math.Max(a.precision, b.precision);
+            uint maxPrecision = System.Math.Max(a.EffectivePrecision, b.EffectivePrecision);
             
             // Scale up 'a' to maintain precision during integer division
             int scaleUp = (int)maxPrecision;
@@ -278,7 +297,7 @@ namespace MyTools.Math
                 throw new DivideByZeroException();
             
             // For modulo, we need to convert both to same scale
-            uint maxPrecision = System.Math.Max(a.precision, b.precision);
+            uint maxPrecision = System.Math.Max(a.EffectivePrecision, b.EffectivePrecision);
             
             if (a._exponent == b._exponent)
             {
@@ -361,17 +380,19 @@ namespace MyTools.Math
         }
 
         /// <summary>
-        /// Implicitly converts a float to BigNumWPrec.
+        /// Explicitly converts a float to BigNumWPrec. Explicit because floats are inexact
+        /// (1.1f becomes 1.10000002384...); round the result if a whole number is wanted.
         /// </summary>
-        public static implicit operator BigNumWPrec(float value)
+        public static explicit operator BigNumWPrec(float value)
         {
             return new BigNumWPrec(value);
         }
 
         /// <summary>
-        /// Implicitly converts a double to BigNumWPrec.
+        /// Explicitly converts a double to BigNumWPrec. Explicit because doubles are inexact;
+        /// round the result if a whole number is wanted.
         /// </summary>
-        public static implicit operator BigNumWPrec(double value)
+        public static explicit operator BigNumWPrec(double value)
         {
             return new BigNumWPrec(value);
         }
@@ -393,6 +414,24 @@ namespace MyTools.Math
                 return value._mantissa * BigInteger.Pow(10, value._exponent);
             else
                 return value._mantissa / BigInteger.Pow(10, -value._exponent);
+        }
+
+        /// <summary>
+        /// Explicitly converts BigNumWPrec to long. Truncates the decimal part; throws
+        /// OverflowException if it doesn't fit.
+        /// </summary>
+        public static explicit operator long(BigNumWPrec value)
+        {
+            return (long)(BigInteger)value;
+        }
+
+        /// <summary>
+        /// Explicitly converts BigNumWPrec to int. Truncates the decimal part; throws
+        /// OverflowException if it doesn't fit.
+        /// </summary>
+        public static explicit operator int(BigNumWPrec value)
+        {
+            return (int)(BigInteger)value;
         }
 
         /// <summary>
@@ -462,6 +501,58 @@ namespace MyTools.Math
             return result;
         }
 
+        /// <summary>The whole part, rounded toward zero.</summary>
+        public static BigNumWPrec Truncate(BigNumWPrec value)
+        {
+            if (value._exponent >= 0)
+                return value;
+            return new BigNumWPrec((BigInteger)value, 0, value.precision);
+        }
+
+        /// <summary>The largest whole number not above value.</summary>
+        public static BigNumWPrec Floor(BigNumWPrec value)
+        {
+            if (value._exponent >= 0)
+                return value;
+            BigInteger whole = BigInteger.DivRem(value._mantissa, BigInteger.Pow(10, -value._exponent), out BigInteger remainder);
+            if (remainder.Sign < 0)
+                whole -= 1;
+            return new BigNumWPrec(whole, 0, value.precision);
+        }
+
+        /// <summary>The smallest whole number not below value.</summary>
+        public static BigNumWPrec Ceiling(BigNumWPrec value)
+        {
+            if (value._exponent >= 0)
+                return value;
+            BigInteger whole = BigInteger.DivRem(value._mantissa, BigInteger.Pow(10, -value._exponent), out BigInteger remainder);
+            if (remainder.Sign > 0)
+                whole += 1;
+            return new BigNumWPrec(whole, 0, value.precision);
+        }
+
+        /// <summary>The nearest whole number; halves round away from zero (2.5 -> 3, -2.5 -> -3).</summary>
+        public static BigNumWPrec Round(BigNumWPrec value)
+        {
+            if (value._exponent >= 0)
+                return value;
+            BigNumWPrec half = new BigNumWPrec(5, -1, value.precision);
+            BigNumWPrec rounded = Floor(Abs(value) + half);
+            return value._mantissa.Sign < 0 ? -rounded : rounded;
+        }
+
+        /// <summary>The nearest whole number to a double (halves away from zero).</summary>
+        public static BigNumWPrec Round(double value, uint precision = DEFAULT_PRECISION)
+        {
+            return Round(new BigNumWPrec(value, precision));
+        }
+
+        /// <summary>The larger of two numbers.</summary>
+        public static BigNumWPrec Max(BigNumWPrec a, BigNumWPrec b) => a >= b ? a : b;
+
+        /// <summary>The smaller of two numbers.</summary>
+        public static BigNumWPrec Min(BigNumWPrec a, BigNumWPrec b) => a <= b ? a : b;
+
         public static BigNumWPrec PowOf10(BigNumWPrec original, int exponent)
         {
             return new BigNumWPrec(original._mantissa, original._exponent + exponent, original.precision);
@@ -520,7 +611,7 @@ namespace MyTools.Math
             // Normalize for hash code
             var normalized = this;
             normalized.Normalize();
-            return HashCode.Combine(normalized._mantissa, normalized._exponent, precision);
+            return HashCode.Combine(normalized._mantissa, normalized._exponent);
         }
 
         // IComparable implementation

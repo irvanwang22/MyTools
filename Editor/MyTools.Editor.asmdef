@@ -2,6 +2,7 @@
     "name": "MyTools.Editor",
     "rootNamespace": "MyTools.Editor",
     "references": [
+        "MyTools.Math",
         "MyTools",
         "Unity.TextMeshPro",
         "Unity.TextMeshPro.Editor"

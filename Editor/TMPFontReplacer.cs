@@ -41,7 +41,11 @@ namespace MyTools.Editor
                 return;
             }
 
+#if UNITY_6000_5_OR_NEWER
+            TMP_Text[] texts = FindObjectsByType<TMP_Text>(FindObjectsInactive.Exclude);
+#else
             TMP_Text[] texts = FindObjectsByType<TMP_Text>(FindObjectsSortMode.None);
+#endif
 
             foreach (TMP_Text tmp in texts)
             {

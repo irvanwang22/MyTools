@@ -19,7 +19,8 @@ namespace MyTools.IntVector
         };
 
         public Vector2Int position;
-        public LoopInt direction;
+        // LoopInt isn't serializable, so this was never saved; marked so the analyzer agrees.
+        [NonSerialized] public LoopInt direction;
         public Vector2Int directionVector => CardinalDirections[direction.value];
         private List<(Vector2Int, int)> history = new();
         public int stepLength;

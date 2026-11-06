@@ -2,6 +2,7 @@
     "name": "MyTools",
     "rootNamespace": "MyTools",
     "references": [
+        "MyTools.Math",
         "Unity.TextMeshPro",
         "UnityEngine.UI",
         "Unity.Mathematics",
